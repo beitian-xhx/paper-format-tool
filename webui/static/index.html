@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>论文格式一键排版</title>
+<style>
+  :root {
+    --paper: #FAF9F6;      /* 纸张白 */
+    --paper-deep: #F1EFE9; /* 纸面加深 */
+    --ink: #1F2430;        /* 墨色 */
+    --ink-soft: #4A5263;   /* 次级墨色 */
+    --academic: #2B5C8A;   /* 学术蓝 */
+    --academic-deep: #1E4364;
+    --review: #C0392B;     /* 批改红 */
+    --ok: #2E7D5B;         /* 成功绿 */
+    --line: #D8D5CC;       /* 纸边线 */
+    --shadow: 0 12px 32px rgba(31,36,48,0.08);
+    --radius: 14px;
+    --serif: Georgia, "Songti SC", "Noto Serif SC", "SimSun", serif;
+    --sans: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    --mono: "SF Mono", Consolas, "Cascadia Mono", monospace;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; }
+  body {
+    font-family: var(--sans);
+    background: var(--paper);
+    color: var(--ink);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* 页面背景：极淡的纸张纹理感 */
+  body::before {
+    content:""; position:fixed; inset:0; z-index:-1;
+    background:
+      radial-gradient(ellipse at 20% -10%, rgba(43,92,138,0.05), transparent 55%),
+      radial-gradient(ellipse at 90% 110%, rgba(192,57,43,0.04), transparent 50%);
+  }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 40px 24px 80px; }
+
+  /* 头部品牌 */
+  header { text-align: center; margin-bottom: 40px; }
+  .kicker {
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0.22em;
+    text-transform: uppercase; color: var(--academic); margin-bottom: 12px;
+  }
+  h1 {
+    font-family: var(--serif); font-weight: 600; font-size: clamp(30px, 5vw, 44px);
+    letter-spacing: -0.01em;
+  }
+  .subtitle { color: var(--ink-soft); margin-top: 10px; font-size: 16px; }
+  .subtitle strong { color: var(--ink); font-weight: 600; }
+
+  /* 步骤条 */
+  .steps { display:flex; align-items:center; justify-content:center; gap:8px; margin: 36px 0 28px; }
+  .step { display:flex; align-items:center; gap:8px; color: var(--ink-soft); font-size:14px; }
+  .step .num {
+    width: 28px; height: 28px; border-radius:50%; display:grid; place-items:center;
+    background: var(--paper-deep); border:1px solid var(--line); font-family:var(--mono); font-size:13px;
+    transition: all .25s;
+  }
+  .step.active { color: var(--ink); font-weight:600; }
+  .step.active .num { background: var(--academic); border-color: var(--academic); color:#fff; }
+  .step.done .num { background: var(--ok); border-color: var(--ok); color:#fff; }
+  .step-bar { width: 44px; height:1px; background: var(--line); }
+
+  /* 卡片 */
+  .card {
+    background:#fff; border:1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 28px; margin-bottom: 24px;
+  }
+  .card h2 { font-family: var(--serif); font-size:20px; font-weight:600; margin-bottom:6px; }
+  .card .hint { color: var(--ink-soft); font-size:14px; margin-bottom:20px; }
+
+  /* 模式切换 */
+  .mode-switch { display:inline-flex; background: var(--paper-deep); border:1px solid var(--line); border-radius:10px; padding:4px; gap:4px; margin-bottom:18px; }
+  .mode-btn {
+    border:none; background:transparent; padding:9px 22px; border-radius:8px; font-size:14px;
+    font-weight:600; color: var(--ink-soft); cursor:pointer; font-family: var(--sans); transition: all .15s;
+  }
+  .mode-btn.active { background:#fff; color: var(--ink); box-shadow: 0 2px 8px rgba(31,36,48,0.12); }
+  .mode-btn:hover:not(.active) { color: var(--ink); }
+
+  /* 上传区 */
+  .dropzone {
+    border: 2px dashed var(--line); border-radius: var(--radius);
+    padding: 44px 24px; text-align:center; cursor:pointer; transition: all .2s;
+    background: var(--paper);
+  }
+  .dropzone:hover, .dropzone.dragover {
+    border-color: var(--academic); background: rgba(43,92,138,0.04);
+  }
+  .dropzone .dz-icon { font-size: 40px; line-height:1; color: var(--academic); }
+  .dropzone .dz-main { margin-top: 12px; font-weight:600; font-size:16px; }
+  .dropzone .dz-sub { margin-top: 6px; color: var(--ink-soft); font-size: 13px; }
+  .dropzone.has-file { border-style: solid; border-color: var(--ok); }
+  .file-meta { display:none; margin-top: 14px; padding: 12px 16px; border-radius: 8px; background: var(--paper-deep); font-size: 13px; text-align:left; }
+  .file-meta.show { display:block; }
+  .file-meta .fn { font-weight:600; }
+  .file-meta .sz { color: var(--ink-soft); font-family: var(--mono); }
+
+  /* 批量文件列表 */
+  .file-list { list-style:none; margin-top:14px; display:none; }
+  .file-list.show { display:block; }
+  .file-list li {
+    display:flex; align-items:center; gap:10px; padding:9px 14px; border-radius:8px;
+    background: var(--paper-deep); font-size:13px; margin-bottom:6px;
+  }
+  .file-list li .fl-name { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .file-list li .fl-size { color: var(--ink-soft); font-family: var(--mono); font-size:12px; margin-left:auto; flex-shrink:0; }
+  .file-list li .fl-del {
+    border:none; background:none; color: var(--review); cursor:pointer; font-size:15px;
+    padding:2px 8px; border-radius:6px; flex-shrink:0;
+  }
+  .file-list li .fl-del:hover { background: rgba(192,57,43,0.1); }
+
+  /* 模板选择 */
+  .tpl-row { display:flex; flex-direction:column; gap:10px; }
+  .tpl-opt {
+    display:flex; align-items:center; gap:14px; padding: 14px 16px; border:1.5px solid var(--line);
+    border-radius: 10px; cursor:pointer; transition: all .15s; background:#fff;
+  }
+  .tpl-opt:hover { border-color: var(--academic); }
+  .tpl-opt.selected { border-color: var(--academic); background: rgba(43,92,138,0.06); }
+  .tpl-opt input[type=radio] { accent-color: var(--academic); width:16px; height:16px; }
+  .tpl-opt .t-name { font-weight:600; font-size:15px; }
+  .tpl-opt .t-desc { color: var(--ink-soft); font-size: 13px; }
+  .tpl-opt .t-custom { color: var(--ink-soft); font-size:13px; margin-left:auto; }
+
+  /* 模板规则预览 */
+  .tpl-preview { margin-top:16px; padding:16px 18px; background: var(--paper-deep); border-radius:10px; display:none; font-size:13px; }
+  .tpl-preview.show { display:block; }
+  .tpl-preview h4 { font-family: var(--mono); color: var(--ink-soft); letter-spacing:0.05em; margin-bottom:12px; font-size:12px; }
+  .tpl-preview table { width:100%; border-collapse:collapse; }
+  .tpl-preview th, .tpl-preview td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .tpl-preview th { color: var(--ink-soft); font-weight:600; width:84px; white-space:nowrap; }
+  .tpl-preview td { word-break: break-all; }
+  .tpl-preview .tpl-loading { color: var(--ink-soft); }
+  .tpl-preview tr:last-child th, .tpl-preview tr:last-child td { border-bottom:none; }
+
+  /* 主按钮 */
+  .action-row { text-align:center; margin-top: 8px; }
+  .btn {
+    display:inline-flex; align-items:center; gap:10px;
+    background: var(--academic); color:#fff; border:none; border-radius: 10px;
+    padding: 15px 40px; font-size: 16px; font-weight:600; font-family: var(--sans);
+    cursor: pointer; transition: all .18s; box-shadow: 0 6px 20px rgba(43,92,138,0.25);
+  }
+  .btn:hover:not(:disabled) { background: var(--academic-deep); transform: translateY(-1px); }
+  .btn:active:not(:disabled) { transform: translateY(0); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn .spinner {
+    width:18px; height:18px; border:2px solid rgba(255,255,255,.4); border-top-color:#fff;
+    border-radius:50%; display:none; animation: spin .8s linear infinite;
+  }
+  .btn.loading .spinner { display:inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .privacy {
+    margin-top: 18px; text-align:center; color: var(--ink-soft); font-size: 12.5px;
+  }
+  .privacy strong { color: var(--ok); }
+
+  /* 进度条（批量） */
+  .progress-box { margin-bottom: 16px; display:none; }
+  .progress-box.show { display:block; }
+  .progress-track { height:10px; border-radius:5px; background: var(--paper-deep); border:1px solid var(--line); overflow:hidden; }
+  .progress-fill { height:100%; width:0; background: linear-gradient(90deg, var(--academic), #4A8FC2); border-radius:5px; transition: width .25s; }
+  .progress-text { margin-top:8px; color: var(--ink-soft); font-size:13px; font-family: var(--mono); }
+
+  /* 结果区 */
+  #result { display:none; }
+  #result.show { display:block; }
+  .result-ok {
+    display:flex; align-items:center; gap:12px; padding:16px 18px; border-radius:10px;
+    background: rgba(46,125,91,0.08); border:1px solid rgba(46,125,91,0.3); color: var(--ok);
+    font-weight:600; margin-bottom: 16px;
+  }
+  .result-err {
+    display:flex; gap:12px; padding:16px 18px; border-radius:10px;
+    background: rgba(192,57,43,0.07); border:1px solid rgba(192,57,43,0.3); color: var(--review);
+    margin-bottom: 16px; font-size:14px;
+  }
+  .result-err ul { margin: 8px 0 0 18px; }
+  .report { background: var(--paper-deep); border-radius:10px; padding: 18px; font-size:13px; }
+  .report h4 { font-family: var(--mono); margin-bottom:10px; color: var(--ink-soft); letter-spacing:0.05em; }
+  .report pre { white-space: pre-wrap; word-break: break-all; max-height: 320px; overflow:auto; font-family: var(--mono); font-size:12px; line-height:1.7; }
+
+  footer { text-align:center; margin-top: 48px; color: var(--ink-soft); font-size: 13px; }
+  footer .ft-line { display:flex; align-items:center; gap:10px; justify-content:center; }
+  footer .rule { flex:0 0 40px; height:1px; background: var(--line); }
+
+  :focus-visible { outline: 2px solid var(--academic); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
+  @media (max-width: 560px) { .wrap { padding: 24px 16px 60px; } .card { padding: 20px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="kicker">Thesis Formatter</div>
+    <h1>论文格式一键排版</h1>
+    <p class="subtitle">把格式混乱的草稿，一键排成符合<strong>学校模板</strong>要求的论文。只改格式，绝不动内容，支持单篇或批量。</p>
+  </header>
+
+  <div class="steps">
+    <div class="step active" id="step1-label"><span class="num" id="step1-num">1</span>上传草稿</div>
+    <div class="step-bar"></div>
+    <div class="step" id="step2-label"><span class="num" id="step2-num">2</span>选择模板</div>
+    <div class="step-bar"></div>
+    <div class="step" id="step3-label"><span class="num" id="step3-num">3</span>下载结果</div>
+  </div>
+
+  <!-- 步骤 1：上传 -->
+  <div class="card" id="card-upload">
+    <h2>上传论文草稿</h2>
+    <p class="hint">支持 .docx / .txt / .md / .html / .rtf / .doc（自动识别并适配），批量模式一次最多 20 篇。文档只在本地处理，不会上传到任何服务器。</p>
+    <div class="mode-switch" role="tablist">
+      <button class="mode-btn active" id="mode-single" type="button">单篇排版</button>
+      <button class="mode-btn" id="mode-batch" type="button">批量排版</button>
+    </div>
+    <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="上传草稿">
+      <div class="dz-icon">📄</div>
+      <div class="dz-main" id="dz-main">点击选择，或把文件拖到这里</div>
+      <div class="dz-sub" id="dz-sub">论文草稿（.docx / .txt / .md / .html / .rtf / .doc，单篇）</div>
+    </div>
+    <div class="file-meta" id="file-meta"><span class="fn" id="file-name"></span> · <span class="sz" id="file-size"></span></div>
+    <ul class="file-list" id="file-list"></ul>
+    <input type="file" id="file-input" accept=".docx,.doc,.txt,.md,.markdown,.html,.htm,.rtf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,text/html" hidden>
+  </div>
+
+  <!-- 步骤 2：模板 -->
+  <div class="card" id="card-template">
+    <h2>选择格式模板</h2>
+    <p class="hint">推荐上传你学校的论文格式模板 docx，工具会从中提取格式要求。不选则用通用国标格式。</p>
+    <div class="tpl-row">
+      <label class="tpl-opt selected" id="opt-default">
+        <input type="radio" name="tpl" value="default" checked>
+        <div><div class="t-name">通用国标格式（推荐）</div><div class="t-desc">内置常见高校要求：宋体小四、1.5 倍行距、黑体标题</div></div>
+      </label>
+      <label class="tpl-opt" id="opt-custom">
+        <input type="radio" name="tpl" value="custom">
+        <div><div class="t-name">学校模板</div><div class="t-desc">从你上传的模板中提取格式规则，最贴合学校要求</div></div>
+        <span class="t-custom" id="tpl-custom-name">未选择</span>
+      </label>
+      <input type="file" id="tpl-input" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+    </div>
+    <div class="tpl-preview" id="tpl-preview">
+      <h4>模板规则预览</h4>
+      <table><tbody id="tpl-preview-body"></tbody></table>
+    </div>
+    <div class="action-row">
+      <button class="btn" id="format-btn" disabled>
+        <span class="spinner"></span><span id="fmt-btn-text">开始排版</span>
+      </button>
+    </div>
+    <div class="privacy"><strong>隐私保障</strong>：排版全程在本地完成，文档不会离开你的电脑</div>
+  </div>
+
+  <!-- 步骤 3：结果 -->
+  <div id="result">
+    <div class="progress-box" id="progress-box">
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <div class="progress-text" id="progress-text"></div>
+    </div>
+    <div class="result-ok" id="result-ok" style="display:none">
+      <div>✔</div>
+      <div id="result-ok-text">排版完成，文件已开始下载</div>
+    </div>
+    <div class="result-err" id="result-err" style="display:none">
+      <div id="result-err-text"></div>
+    </div>
+    <div class="report" id="report-box" style="display:none">
+      <h4>修改报告</h4>
+      <pre id="report-pre"></pre>
+    </div>
+  </div>
+
+  <footer>
+    <div class="ft-line"><span class="rule"></span>只改格式 · 不改内容 · 不联网上传<span class="rule"></span></div>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var MAX_BATCH = 20;
+
+  var dz = document.getElementById('dropzone');
+  var fileInput = document.getElementById('file-input');
+  var tplInput = document.getElementById('tpl-input');
+  var fmtBtn = document.getElementById('format-btn');
+  var fmtBtnText = document.getElementById('fmt-btn-text');
+  var fileMeta = document.getElementById('file-meta');
+  var fileName = document.getElementById('file-name');
+  var fileSize = document.getElementById('file-size');
+  var fileList = document.getElementById('file-list');
+  var modeSingle = document.getElementById('mode-single');
+  var modeBatch = document.getElementById('mode-batch');
+  var dzMain = document.getElementById('dz-main');
+  var dzSub = document.getElementById('dz-sub');
+  var result = document.getElementById('result');
+  var resultOk = document.getElementById('result-ok');
+  var resultOkText = document.getElementById('result-ok-text');
+  var resultErr = document.getElementById('result-err');
+  var resultErrText = document.getElementById('result-err-text');
+  var reportBox = document.getElementById('report-box');
+  var reportPre = document.getElementById('report-pre');
+  var optDefault = document.getElementById('opt-default');
+  var optCustom = document.getElementById('opt-custom');
+  var tplCustomName = document.getElementById('tpl-custom-name');
+  var tplPreview = document.getElementById('tpl-preview');
+  var tplPreviewBody = document.getElementById('tpl-preview-body');
+  var progressBox = document.getElementById('progress-box');
+  var progressFill = document.getElementById('progress-fill');
+  var progressText = document.getElementById('progress-text');
+  var stepNums = {1: document.getElementById('step1-num'), 2: document.getElementById('step2-num'), 3: document.getElementById('step3-num')};
+
+  var mode = 'single';       // single | batch
+  var draftFile = null;      // 单篇草稿 File
+  var draftFiles = [];       // 批量草稿 File[]
+  var templateFile = null;   // 模板 File
+  var pollTimer = null;
+
+  function fmtSize(b){
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+    return (b/1048576).toFixed(1) + ' MB';
+  }
+  // 草稿可接受扩展名（.doc 由后端 Word/WPS 自动转换）
+  function isDraftFile(n){ return /\.(docx|txt|md|markdown|html|htm|rtf|doc)$/i.test(n); }
+  function clearNode(el){ while (el.firstChild) el.removeChild(el.firstChild); }
+
+  function setStep(n){
+    [1,2,3].forEach(function(i){
+      var lbl = document.getElementById('step'+i+'-label');
+      var num = stepNums[i];
+      lbl.classList.toggle('active', i === n);
+      lbl.classList.toggle('done', i < n);
+      num.textContent = (i < n) ? '✓' : i;
+    });
+  }
+
+  function showErr(msg, hard, hint, report){
+    setStep(2);
+    resultErr.style.display = 'flex'; resultOk.style.display = 'none';
+    result.classList.add('show');
+    clearNode(resultErrText);
+    resultErrText.appendChild(document.createTextNode(msg || '排版失败'));
+    if (hard && hard.length){
+      var ul = document.createElement('ul');
+      hard.forEach(function(h){
+        var li = document.createElement('li'); li.textContent = h; ul.appendChild(li);
+      });
+      resultErrText.appendChild(ul);
+    }
+    if (hint){
+      var p = document.createElement('p'); p.textContent = hint; resultErrText.appendChild(p);
+    }
+    if (report){
+      reportPre.textContent = report; reportBox.style.display = 'block';
+    } else {
+      reportBox.style.display = 'none';
+    }
+  }
+
+  function finishLoading(){
+    clearTimeout(pollTimer);
+    fmtBtn.disabled = false;
+    fmtBtn.classList.remove('loading');
+  }
+
+  // ---- 模式切换 ----
+  function refreshFilesUI(){
+    var ready = (mode === 'single') ? !!draftFile : draftFiles.length > 0;
+    fmtBtn.disabled = !ready;
+    if (mode === 'batch'){
+      clearNode(fileList);
+      draftFiles.forEach(function(f, idx){
+        var li = document.createElement('li');
+        var name = document.createElement('span'); name.className = 'fl-name'; name.textContent = f.name;
+        var sz = document.createElement('span'); sz.className = 'fl-size'; sz.textContent = fmtSize(f.size);
+        var del = document.createElement('button');
+        del.className = 'fl-del'; del.type = 'button'; del.textContent = '✕';
+        del.setAttribute('aria-label', '移除 ' + f.name);
+        del.addEventListener('click', function(){
+          draftFiles.splice(idx, 1);
+          refreshFilesUI();
+          if (!draftFiles.length) dz.classList.remove('has-file');
+        });
+        li.appendChild(name); li.appendChild(sz); li.appendChild(del);
+        fileList.appendChild(li);
+      });
+      fileList.classList.toggle('show', draftFiles.length > 0);
+    }
+  }
+
+  function setMode(m){
+    if (mode === m) return;
+    mode = m;
+    clearTimeout(pollTimer);
+    progressBox.classList.remove('show');
+    result.classList.remove('show');
+    reportBox.style.display = 'none';
+    fileInput.multiple = (m === 'batch');
+    dz.classList.remove('has-file');
+    if (m === 'single'){
+      draftFiles = [];
+      fileList.classList.remove('show');
+      fileMeta.classList.remove('show');
+      dzMain.textContent = '点击选择，或把文件拖到这里';
+      dzSub.textContent = '论文草稿（.docx / .txt / .md / .html / .rtf / .doc，单篇）';
+      fmtBtnText.textContent = '开始排版';
+    } else {
+      draftFile = null;
+      fileMeta.classList.remove('show');
+      dzMain.textContent = '点击选择多个文件，或批量拖入';
+      dzSub.textContent = '一次最多 ' + MAX_BATCH + ' 篇（.docx / .txt / .md / .html / .rtf / .doc）';
+      fmtBtnText.textContent = '开始批量排版';
+    }
+    modeSingle.classList.toggle('active', m === 'single');
+    modeBatch.classList.toggle('active', m === 'batch');
+    refreshFilesUI();
+  }
+  modeSingle.addEventListener('click', function(){ setMode('single'); });
+  modeBatch.addEventListener('click', function(){ setMode('batch'); });
+
+  // ---- 草稿选择 ----
+  function pickDraft(file){
+    if (!file) return;
+    if (!isDraftFile(file.name)){
+      showErr('请选择 .docx / .txt / .md / .html / .rtf / .doc 文件。');
+      return;
+    }
+    draftFile = file;
+    dz.classList.add('has-file');
+    fileMeta.classList.add('show');
+    fileName.textContent = file.name;
+    fileSize.textContent = fmtSize(file.size);
+    refreshFilesUI();
+    result.classList.remove('show');
+    setStep(2);
+  }
+
+  function addDraftFiles(files){
+    Array.prototype.forEach.call(files, function(f){
+      if (isDraftFile(f.name)){
+        if (draftFiles.length >= MAX_BATCH) return;
+        var dup = draftFiles.some(function(x){ return x.name === f.name && x.size === f.size; });
+        if (!dup) draftFiles.push(f);
+      }
+    });
+    if (draftFiles.length >= MAX_BATCH && files.length > MAX_BATCH){
+      alert('一次最多排版 ' + MAX_BATCH + ' 篇，已保留前 ' + MAX_BATCH + ' 篇。');
+    }
+    if (draftFiles.length){
+      dz.classList.add('has-file');
+      result.classList.remove('show');
+      setStep(2);
+    }
+    refreshFilesUI();
+  }
+
+  // 拖拽 + 点击
+  dz.addEventListener('click', function(){ fileInput.click(); });
+  dz.addEventListener('keydown', function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); fileInput.click(); } });
+  ['dragover','dragenter'].forEach(function(ev){
+    dz.addEventListener(ev, function(e){ e.preventDefault(); dz.classList.add('dragover'); });
+  });
+  ['dragleave','drop'].forEach(function(ev){
+    dz.addEventListener(ev, function(e){ e.preventDefault(); dz.classList.remove('dragover'); });
+  });
+  dz.addEventListener('drop', function(e){
+    if (mode === 'batch'){
+      addDraftFiles(e.dataTransfer.files);
+    } else if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      pickDraft(e.dataTransfer.files[0]);
+    }
+  });
+  fileInput.addEventListener('change', function(){
+    if (mode === 'batch') addDraftFiles(fileInput.files);
+    else pickDraft(fileInput.files[0]);
+    fileInput.value = '';
+  });
+
+  // ---- 模板选择 + 规则预览 ----
+  function fontLabel(r){
+    if (!r) return '沿用原格式';
+    var parts = [];
+    if (r.font && r.font_ascii) parts.push(r.font + ' / ' + r.font_ascii);
+    else if (r.font) parts.push(r.font);
+    else if (r.font_ascii) parts.push(r.font_ascii);
+    if (r.size) parts.push(r.size + ' 磅');
+    if (r.bold) parts.push('加粗');
+    if (r.line_spacing) parts.push(r.line_spacing + ' 倍行距');
+    if (r.alignment){
+      var map = {left:'左对齐', center:'居中', right:'右对齐', justify:'两端对齐'};
+      parts.push(map[r.alignment] || r.alignment);
+    }
+    return parts.join(' · ') || '沿用原格式';
+  }
+
+  function renderRules(rules){
+    clearNode(tplPreviewBody);
+    var rows = [];
+    if (rules.body) rows.push(['正文', fontLabel(rules.body)]);
+    var hs = rules.headings || {};
+    Object.keys(hs).sort(function(a, b){ return parseInt(a, 10) - parseInt(b, 10); }).forEach(function(lvl){
+      rows.push(['标题 ' + lvl, fontLabel(hs[lvl])]);
+    });
+    var pg = rules.page;
+    if (pg){
+      rows.push(['页面', pg.width_mm + ' × ' + pg.height_mm + ' mm']);
+      rows.push(['页边距',
+        '上 ' + pg.margin_top + ' · 下 ' + pg.margin_bottom +
+        ' · 左 ' + pg.margin_left + ' · 右 ' + pg.margin_right + ' mm']);
+    }
+    if (!rows.length) rows.push(['提示', '模板中未提取到明确规则，将按通用国标处理']);
+    rows.forEach(function(r){
+      var tr = document.createElement('tr');
+      var th = document.createElement('th'); th.textContent = r[0];
+      var td = document.createElement('td'); td.textContent = r[1];
+      tr.appendChild(th); tr.appendChild(td);
+      tplPreviewBody.appendChild(tr);
+    });
+  }
+
+  function fetchTemplateInfo(file){
+    var fd = new FormData();
+    fd.append('template', file);
+    tplPreview.classList.add('show');
+    clearNode(tplPreviewBody);
+    var loading = document.createElement('div');
+    loading.className = 'tpl-loading';
+    loading.textContent = '正在解析模板规则…';
+    tplPreviewBody.appendChild(loading);
+
+    fetch('/api/template-info', { method: 'POST', body: fd })
+      .then(function(resp){
+        return resp.json().then(function(j){ j.__http = resp.status; return j; });
+      })
+      .then(function(j){
+        if (j.ok && j.rules){ renderRules(j.rules); return; }
+        clearNode(tplPreviewBody);
+        var p = document.createElement('div');
+        p.className = 'tpl-loading';
+        p.textContent = '模板解析失败：' + (j.error || '未知错误');
+        tplPreviewBody.appendChild(p);
+      })
+      .catch(function(err){
+        clearNode(tplPreviewBody);
+        var p = document.createElement('div');
+        p.className = 'tpl-loading';
+        p.textContent = '模板解析失败：' + (err && err.message ? err.message : '网络异常');
+        tplPreviewBody.appendChild(p);
+      });
+  }
+
+  function onTemplatePicked(file){
+    if (!file) return;
+    if (!/\.docx$/i.test(file.name)){
+      alert('模板请使用 .docx 文件');
+      return;
+    }
+    templateFile = file;
+    tplCustomName.textContent = file.name;
+    document.querySelector('input[name=tpl][value=custom]').checked = true;
+    optDefault.classList.remove('selected');
+    optCustom.classList.add('selected');
+    fetchTemplateInfo(file);
+  }
+
+  document.querySelectorAll('input[name=tpl]').forEach(function(r){
+    r.addEventListener('change', function(){
+      var val = r.value;
+      optDefault.classList.toggle('selected', val === 'default');
+      optCustom.classList.toggle('selected', val === 'custom');
+      if (val === 'custom'){
+        tplPreview.classList.add('show');
+        if (!templateFile) tplInput.click();
+      } else {
+        tplPreview.classList.remove('show');
+      }
+    });
+  });
+  tplInput.addEventListener('change', function(){ onTemplatePicked(tplInput.files[0]); tplInput.value = ''; });
+
+  // ---- 排版 ----
+  function decodeB64(b64, mime){
+    var bin = atob(b64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], {type: mime || 'application/octet-stream'});
+  }
+  function triggerDownload(blob, filename){
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+  }
+  function useCustomTemplate(){
+    return document.querySelector('input[name=tpl][value=custom]').checked;
+  }
+  function startLoading(){
+    fmtBtn.disabled = true;
+    fmtBtn.classList.add('loading');
+    result.classList.remove('show');
+    reportBox.style.display = 'none';
+    resultErr.style.display = 'none';
+    resultOk.style.display = 'none';
+  }
+
+  function startSingle(){
+    var data = new FormData();
+    data.append('draft', draftFile);
+    if (useCustomTemplate() && templateFile) data.append('template', templateFile);
+    data.append('replace_placeholder', 'false');
+
+    fetch('/api/format', { method: 'POST', body: data })
+      .then(function(resp){
+        return resp.json().then(function(j){ j.__http = resp.status; return j; });
+      })
+      .then(function(j){
+        if (j.ok){
+          setStep(3);
+          resultOk.style.display = 'flex'; resultErr.style.display = 'none';
+          result.classList.add('show');
+          triggerDownload(decodeB64(j.docx_b64,
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
+            j.filename || '已排版.docx');
+          resultOkText.textContent = '排版完成，文件已开始下载';
+          if (j.report){
+            reportPre.textContent = j.report;
+            reportBox.style.display = 'block';
+          }
+          return;
+        }
+        showErr(j.error, j.hard, j.hint, j.report);
+      })
+      .catch(function(err){
+        showErr('网络或服务异常：' + (err && err.message ? err.message : '未知错误'));
+      })
+      .finally(function(){ finishLoading(); });
+  }
+
+  function pollBatch(jobId){
+    clearTimeout(pollTimer);
+    fetch('/api/batch/progress?job=' + encodeURIComponent(jobId))
+      .then(function(resp){ return resp.json(); })
+      .then(function(j){
+        if (j.status === 'running'){
+          var pct = j.total ? Math.round(j.done / j.total * 100) : 0;
+          progressFill.style.width = pct + '%';
+          progressText.textContent = '正在处理 ' + j.done + '/' + j.total + ' 篇：' +
+            (j.current_name || '…');
+          pollTimer = setTimeout(function(){ pollBatch(jobId); }, 300);
+          return;
+        }
+        if (j.status === 'done'){
+          progressFill.style.width = '100%';
+          progressText.textContent = '全部完成，正在下载结果…';
+          if (j.report){
+            reportPre.textContent = j.report;
+            reportBox.style.display = 'block';
+          }
+          fetchBatchResult(jobId);
+          return;
+        }
+        showErr('批量排版失败：' + (j.error || '未知错误'));
+        finishLoading();
+      })
+      .catch(function(err){
+        showErr('批量任务查询失败：' + (err && err.message ? err.message : '未知错误'));
+        finishLoading();
+      });
+  }
+
+  function fetchBatchResult(jobId){
+    fetch('/api/batch/result?job=' + encodeURIComponent(jobId))
+      .then(function(resp){
+        if (!resp.ok){
+          return resp.json().then(function(j){
+            throw new Error(j.error || ('下载失败（' + resp.status + '）'));
+          });
+        }
+        return resp.blob();
+      })
+      .then(function(blob){
+        triggerDownload(blob, '批量排版结果.zip');
+        setStep(3);
+        resultOk.style.display = 'flex'; resultErr.style.display = 'none';
+        result.classList.add('show');
+        resultOkText.textContent = '批量排版完成，已下载 zip（内含排版后文档 + 修改报告）';
+      })
+      .catch(function(err){
+        showErr(err && err.message ? err.message : '结果下载失败');
+      })
+      .finally(function(){ finishLoading(); });
+  }
+
+  function startBatch(){
+    var data = new FormData();
+    draftFiles.forEach(function(f){ data.append('drafts', f); });
+    if (useCustomTemplate() && templateFile) data.append('template', templateFile);
+
+    progressBox.classList.add('show');
+    progressFill.style.width = '0%';
+    progressText.textContent = '正在提交 ' + draftFiles.length + ' 篇…';
+
+    fetch('/api/batch', { method: 'POST', body: data })
+      .then(function(resp){
+        return resp.json().then(function(j){ j.__http = resp.status; return j; });
+      })
+      .then(function(j){
+        if (j.ok && j.job){
+          pollBatch(j.job);
+          return;
+        }
+        showErr(j.error || '批量任务创建失败');
+        finishLoading();
+      })
+      .catch(function(err){
+        showErr('批量任务创建失败：' + (err && err.message ? err.message : '未知错误'));
+        finishLoading();
+      });
+  }
+
+  fmtBtn.addEventListener('click', function(){
+    startLoading();
+    if (mode === 'single') startSingle();
+    else startBatch();
+  });
+})();
+</script>
+</body>
+</html>

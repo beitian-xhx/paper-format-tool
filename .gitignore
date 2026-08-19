@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.spec
+
+# Build artifacts
+*.exe
+*.pkg
+*.pyz
+
+# Virtual environment
+venv/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Test temp files
+tests/tmp/
+
+# Sample output
+samples/out*.docx
+samples/report*.md
